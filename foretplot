@@ -1,0 +1,115 @@
+install.packages("forestploter")
+library(forestploter)
+library(stringr)
+library(dplyr)
+library(Cairo)
+library(grid)
+#匯入data
+data <- read.csv("C:/Users/walt-wu/Desktop/奕廷/吳醫師給的/1028_forestplot/data.csv", header = TRUE )
+str(data)
+#處理data
+data$Subgroup <- str_replace_all(data$Subgroup, c(
+    ">=65 yr" = "\u226565 yr",
+    ">=7.5%" = "\u2265 7.5%",
+    ">=30 kg/m2" = "\u2265 30 kg/m\U00B2",
+    "< 30 kg/m2" = "< 30 kg/m\U00B2",
+    ">=130 mmHg" = "\u2265 130 mmHg"
+))
+#縮排 subgroup 名稱
+data$Subgroup <- ifelse(is.na(data$est_gp1),
+                        data$Subgroup,
+                        paste0("   ", data$Subgroup)) #如果est_gp1有值則將subgroup子項目縮排，如果沒有值為分類標題不縮
+names(data)[1] <- "     "
+#將 NA 取代為空白字串，避免之後強制轉成文字
+data$`P-value for\ninteraction` <- ifelse(is.na(data$p_gp1), "", data$p_gp1) #p1、p2、p3為p for interatcion
+data$`P-value for\ninteraction ` <- ifelse(is.na(data$p_gp2), "", data$p_gp2)
+data$`P-value for\ninteraction  ` <- ifelse(is.na(data$p_gp3), "", data$p_gp3)
+
+data$`P-value for\ninteraction` <- paste0("     ", data$`P-value for\ninteraction`)
+data$`P-value for\ninteraction ` <- paste0("     ", data$`P-value for\ninteraction `)
+data$`P-value for\ninteraction  ` <- paste0("     ", data$`P-value for\ninteraction  `)
+#建立空格，留給信賴區間
+data$` ` <- paste(rep(" ", 25), collapse = " ")
+data$`  ` <- paste(rep(" ", 25), collapse = " ")
+data$`   ` <- paste(rep(" ", 25), collapse = " ")
+#建立每組信賴區間
+data$`aHR (95%CI)` <- paste(sprintf("%.2f (%.2f, %.2f)", data$est_gp1, data$low_gp1, data$hi_gp1))
+data$`aHR (95%CI)`[grepl("NA", data$`aHR (95%CI)`)] <- "" 
+
+data$`aHR (95%CI) ` <- paste(sprintf("%.2f (%.2f, %.2f)", data$est_gp2, data$low_gp2, data$hi_gp2))
+data$`aHR (95%CI) `[grepl("NA", data$`aHR (95%CI) `)] <- ""
+
+data$`aHR (95%CI)  ` <- paste(sprintf("%.2f (%.2f, %.2f)", data$est_gp3, data$low_gp3, data$hi_gp3))
+data$`aHR (95%CI)  `[grepl("NA", data$`aHR (95%CI)  `)] <- ""
+#設定森林圖主題
+tm <- forest_theme(base_size = 10,
+                   ci_pch = 18,
+                   ci_col = "#343263",
+                   ci_lty = 1,
+                   ci_lwd = 1,
+                   refline_gp = gpar(lwd = 1, lty = "dashed", col = "#b4ecfa"),
+                   core = list(padding = unit(c(4, 3), "mm")))
+#呼叫 forest() 畫出森林圖 1, 17, 20, 14, 18, 21, 15, 19, 22, 16
+p <- forest(data[, c(1, 17, 20, 14, 18, 21, 15, 19, 22, 16)],
+            est = list(data$est_gp1,
+                       data$est_gp2,
+                       data$est_gp3),
+            lower = list(data$low_gp1,
+                         data$low_gp2,
+                         data$low_gp3), 
+            upper = list(data$hi_gp1,
+                         data$hi_gp2,
+                         data$hi_gp3),
+            size = 0.8,
+            ci_column = c(2, 5, 8),
+            colwidths = c(0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1),
+            ref_line = 1,
+            title = NULL,
+            colheader = FALSE,
+            xlim = list(c(0.4,2.5), c(0.1,1.6), c(0.1,2)),
+            ticks_at = list(c(0.4,1,2.5), c(0.1,0.5,1.6), c(0.1,0.5,2)),
+            x_trans = "log",
+            theme = tm)
+
+p <- add_border(p,
+                part = "body",
+                row = 1,    # 哪幾行
+                where = "top",       # 底線
+                gp = gpar(lwd = 1, col = "black"))
+p <- edit_plot(p,
+               row = c(0,1,4,7,10,13,16,19,22,25,28,31,34),
+               gp = gpar(fontface = "bold"))
+p <- edit_plot(
+  plot = p,
+  part = "header",             # 修改標題列
+  col = c(3,4,6,7,9,10),               # 這裡放標題所在的欄位號（請依實際調整）
+  which = "text",              # 改文字屬性
+  gp = gpar(fontface = "bold") # 設定粗體
+)
+
+# p <- add_text(p, text = "p for interaction",
+#               part = "header",
+#               col = 4)
+# p <- add_text(p, text = "p for interaction",
+#               part = "header",
+#               col = 7)
+# p <- add_text(p, text = "p for interaction",
+#               part = "header",
+#               col = 10)
+p <- insert_text(p, text = c("Mortality", "Pneumonia", "Sepsis"),
+                 part = "header",
+                 col = c(2,5,8),
+                 gp = gpar(fontface = "bold", cex = 1.2))
+
+p <- add_text(p, text = "aHR", part = "body", col = 2, row = 38,
+              gp = gpar(fontface = "bold", fontsize = 10))
+p <- add_text(p, text = "aHR", part = "body", col = 5, row = 38,
+              gp = gpar(fontface = "bold", fontsize = 10))
+p <- add_text(p, text = "aHR", part = "body", col = 8, row = 38,
+              gp = gpar(fontface = "bold", fontsize = 10))
+
+cairo_pdf(filename = "C:/Users/walt-wu/Desktop/奕廷/吳醫師給的/1028_forestplot/forestplot.pdf", width = 15, height = 10)
+
+plot(p)
+
+dev.off()
